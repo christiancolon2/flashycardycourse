@@ -1,0 +1,67 @@
+---
+alwaysApply: true
+---
+# Authentication & Data Security with Clerk
+
+All authentication in this project is handled by **Clerk**. Security is paramount - users must ONLY access their own data.
+
+## Critical Security Rules
+
+### 1. User Data Isolation
+- **ALWAYS** filter database queries by `userId`
+- **NEVER** allow access to data without proper user verification
+- Every database operation must include user context
+
+### 2. Clerk Integration Requirements
+- Use Clerk's authentication middleware and helpers
+- Verify user identity on every protected route/API endpoint
+- Extract `userId` from Clerk's user session for all data operations
+
+### 3. Database Query Patterns
+All queries must follow these patterns:
+
+```typescript
+// ✅ CORRECT - Always filter by userId
+const userDecks = await db.select()
+  .from(decksTable)
+  .where(eq(decksTable.userId, userId));
+
+// ❌ INCORRECT - No user filtering (security vulnerability)
+const allDecks = await db.select().from(decksTable);
+```
+
+### 4. API Route Protection
+Every API route that accesses user data must:
+1. Authenticate the user via Clerk
+2. Extract the `userId` from the authenticated session
+3. Use that `userId` to filter all database operations
+
+### 5. Server Actions Security
+All server actions must:
+- Use Clerk's `auth()` to get current user
+- Validate user permissions before any data operations
+- Return only data that belongs to the authenticated user
+
+## Example Secure Implementation
+
+```typescript
+import { auth } from "@clerk/nextjs";
+import { db } from "@/db";
+import { decksTable } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+export async function getUserDecks() {
+  const { userId } = auth();
+  
+  if (!userId) {
+    throw new Error("Unauthorized");
+  }
+  
+  // This ensures only user's own decks are returned
+  return await db.select()
+    .from(decksTable)
+    .where(eq(decksTable.userId, userId));
+}
+```
+
+**REMEMBER**: If there's any doubt about data access, err on the side of caution and implement additional security checks.

@@ -1,0 +1,179 @@
+---
+alwaysApply: true
+description: "Data handling patterns for server components, server actions, and Zod validation"
+---
+
+# Data Handling Patterns
+
+This project follows strict patterns for data operations to ensure type safety, security, and proper Next.js architecture.
+
+## Data Retrieval Rules
+
+### ✅ ALWAYS use Server Components for data fetching
+- Fetch data directly in server components using async/await
+- Never use client-side data fetching (useEffect, etc.) for initial data loads
+- Server components provide better performance and SEO
+
+```typescript
+// ✅ CORRECT - Server component data fetching
+export default async function DecksPage() {
+  const { userId } = auth();
+  const decks = await db.select()
+    .from(decksTable)
+    .where(eq(decksTable.userId, userId));
+  
+  return <DecksList decks={decks} />;
+}
+
+// ❌ INCORRECT - Client-side data fetching
+export default function DecksPage() {
+  const [decks, setDecks] = useState([]);
+  useEffect(() => {
+    fetchDecks().then(setDecks);
+  }, []);
+}
+```
+
+## Database Mutations Rules
+
+### ✅ ALWAYS use Server Actions for CUD operations
+- All Create, Update, Delete operations MUST be server actions
+- Use `"use server"` directive at the top of server action files
+- Server actions provide security and proper data validation
+
+```typescript
+// ✅ CORRECT - Server action for database mutations
+"use server";
+
+export async function createDeck(data: CreateDeckInput) {
+  const { userId } = auth();
+  const validated = createDeckSchema.parse(data);
+  
+  return await db.insert(decksTable).values({
+    ...validated,
+    userId
+  });
+}
+
+// ❌ INCORRECT - Client-side mutations
+const handleSubmit = async (data) => {
+  await fetch('/api/decks', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+```
+
+## Data Validation Rules
+
+### ✅ ALWAYS use Zod for validation
+- Every server action input MUST be validated with Zod
+- Define schemas for all data structures
+- Use TypeScript types derived from Zod schemas
+
+```typescript
+// ✅ CORRECT - Zod validation with TypeScript types
+import { z } from 'zod';
+
+export const createDeckSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().optional()
+});
+
+export type CreateDeckInput = z.infer<typeof createDeckSchema>;
+
+export async function createDeck(data: CreateDeckInput) {
+  const validated = createDeckSchema.parse(data); // Throws if invalid
+  // ... rest of action
+}
+
+// ❌ INCORRECT - No validation or wrong types
+export async function createDeck(data: FormData) { // Wrong type
+  const name = data.get('name'); // No validation
+}
+```
+
+### ✅ Server Action Type Requirements
+- **NEVER use FormData as the parameter type**
+- Always define proper TypeScript interfaces/types
+- Use `z.infer<typeof schema>` to derive types from Zod schemas
+
+```typescript
+// ✅ CORRECT - Proper typing
+type UpdateCardData = {
+  id: string;
+  front: string;
+  back: string;
+};
+
+export async function updateCard(data: UpdateCardData) {
+  const validated = updateCardSchema.parse(data);
+  // ...
+}
+
+// ❌ INCORRECT - FormData usage
+export async function updateCard(formData: FormData) {
+  // Never do this
+}
+```
+
+## Security Integration
+
+All data operations must respect the authentication rules defined in [auth-security.mdc](mdc:.cursor/rules/auth-security.mdc):
+
+- Extract `userId` from Clerk's `auth()` in every server action
+- Filter all queries by `userId` to ensure data isolation
+- Validate user permissions before any database operation
+
+## Examples
+
+### Complete Server Action Pattern
+```typescript
+"use server";
+
+import { z } from 'zod';
+import { auth } from '@clerk/nextjs';
+import { db } from '@/db';
+import { decksTable } from '@/db/schema';
+
+const createDeckSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional()
+});
+
+type CreateDeckInput = z.infer<typeof createDeckSchema>;
+
+export async function createDeck(data: CreateDeckInput) {
+  const { userId } = auth();
+  if (!userId) throw new Error('Unauthorized');
+  
+  const validated = createDeckSchema.parse(data);
+  
+  return await db.insert(decksTable).values({
+    ...validated,
+    userId
+  });
+}
+```
+
+### Complete Server Component Pattern  
+```typescript
+import { auth } from '@clerk/nextjs';
+import { db } from '@/db';
+import { decksTable } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+
+export default async function DecksPage() {
+  const { userId } = auth();
+  if (!userId) redirect('/sign-in');
+  
+  const decks = await db.query.decksTable.findMany({
+    where: eq(decksTable.userId, userId),
+    with: { cards: true }
+  });
+  
+  return <DecksGrid decks={decks} />;
+}
+```
+
+**Remember**: These patterns ensure type safety, security, and proper Next.js architecture. Any deviation from these patterns should be avoided.

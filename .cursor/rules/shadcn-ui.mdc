@@ -1,0 +1,39 @@
+---
+alwaysApply: true
+---
+# shadcn/ui for All UI Components
+
+Always use **shadcn/ui** for UI elements in this project. Never create custom UI primitives (buttons, inputs, dialogs, cards, etc.) from scratch when a shadcn/ui component exists.
+
+## Setup
+
+If shadcn/ui is not yet initialized:
+
+```bash
+npx shadcn@latest init
+```
+
+## Adding Components
+
+Install components on demand. Example:
+
+```bash
+npx shadcn@latest add button
+npx shadcn@latest add input
+npx shadcn@latest add dialog
+```
+
+## Usage
+
+Import from the local `@/components/ui` path that shadcn generates:
+
+```tsx
+// ✅ GOOD
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+// ❌ BAD — don't use raw HTML elements or third-party UI libs
+<button className="...">Click me</button>
+```
+
+Before building any UI, check whether the needed component already exists in `components/ui/`. If it doesn't, add it via the CLI before coding.

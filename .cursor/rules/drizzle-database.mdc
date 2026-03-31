@@ -1,0 +1,62 @@
+---
+alwaysApply: true
+description: "Database interactions must always use Drizzle ORM with the defined schema"
+---
+
+# Drizzle Database Rules
+
+All database interactions in this project MUST use the Drizzle ORM schema and queries defined in [src/db/schema.ts](mdc:src/db/schema.ts).
+
+## Required Schema Usage
+
+### Tables
+- **decksTable**: For flashcard decks with fields: id, userId, name, description, createdAt, updatedAt
+- **cardsTable**: For individual flashcards with fields: id, deckId, front, back, createdAt, updatedAt
+
+### Relations
+- Use the defined relations: `decksRelations` and `cardsRelations` for joins and nested queries
+
+## Database Operation Rules
+
+1. **NEVER write raw SQL queries** - always use Drizzle query builder
+2. **NEVER bypass the schema** - all database operations must go through the defined tables
+3. **Use proper imports** from the schema file:
+   ```typescript
+   import { decksTable, cardsTable } from "@/db/schema";
+   ```
+
+4. **Follow Drizzle patterns**:
+   - Use `db.select()`, `db.insert()`, `db.update()`, `db.delete()`
+   - Use proper type safety with schema definitions
+   - Utilize relations for joins when needed
+
+## Examples of Correct Usage
+
+```typescript
+// ✅ CORRECT - Using Drizzle with schema
+import { db } from "@/db";
+import { decksTable, cardsTable } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+// Insert new deck
+await db.insert(decksTable).values({
+  userId: "user123",
+  name: "Spanish Vocabulary",
+  description: "Basic Spanish words"
+});
+
+// Query with relations
+const deckWithCards = await db.query.decksTable.findMany({
+  with: { cards: true }
+});
+```
+
+```typescript
+// ❌ INCORRECT - Raw SQL or non-Drizzle approaches
+await db.execute("INSERT INTO decks...");  // Never do this
+await prisma.deck.create(...);             // Wrong ORM
+```
+
+## Required Database Connection
+
+Ensure all database operations use the configured Drizzle database instance, typically imported as `db` from your database configuration file.
