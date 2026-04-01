@@ -42,10 +42,29 @@ All server actions must:
 - Validate user permissions before any data operations
 - Return only data that belongs to the authenticated user
 
+## Unauthenticated User Redirects
+
+This app does **not** have a dedicated `/sign-in` or `/sign-up` page. Sign-in and sign-up are handled via modal overlays triggered from the homepage.
+
+- **ALWAYS** redirect unauthenticated users to `/` (the homepage)
+- **NEVER** redirect to `/sign-in`, `/sign-up`, or any other auth-specific route
+
+```typescript
+// ✅ CORRECT - Redirect to homepage
+import { redirect } from "next/navigation";
+
+if (!userId) redirect("/");
+
+// ❌ INCORRECT - No dedicated sign-in page exists
+if (!userId) redirect("/sign-in");
+if (!userId) redirect("/sign-up");
+```
+
 ## Example Secure Implementation
 
 ```typescript
-import { auth } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { decksTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -54,7 +73,7 @@ export async function getUserDecks() {
   const { userId } = auth();
   
   if (!userId) {
-    throw new Error("Unauthorized");
+    redirect("/");
   }
   
   // This ensures only user's own decks are returned

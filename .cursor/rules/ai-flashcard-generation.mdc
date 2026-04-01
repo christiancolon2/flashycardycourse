@@ -1,0 +1,60 @@
+---
+alwaysApply: true
+---
+# AI Flashcard Generation — Vercel AI SDK
+
+All AI features in this project use the **Vercel AI SDK** (`ai` package) with the `@ai-sdk/openai` provider. Never use the OpenAI SDK directly.
+
+## Required Imports
+
+```typescript
+import { openai } from '@ai-sdk/openai';
+import { generateObject } from 'ai';
+import { z } from 'zod';
+```
+
+## Structured Output Pattern
+
+Always use `generateObject` with a Zod schema to get typed, structured responses:
+
+```typescript
+export async function generateCards(topic: string) {
+  const { object } = await generateObject({
+    model: openai('gpt-4o'),
+    schema: z.object({
+      cards: z.array(
+        z.object({
+          front: z.string(),
+          back: z.string(),
+        })
+      ),
+    }),
+    prompt: `Generate 5 educational flashcards about ${topic}.`,
+  });
+
+  return object.cards;
+}
+```
+
+## Hard Rules
+
+- **ALWAYS** use `generateObject` (not `generateText`) when the output must be structured data
+- **ALWAYS** define the output shape with a Zod schema passed to the `schema` option
+- **ALWAYS** use `openai('gpt-4o')` as the default model; use `openai('gpt-4o-mini')` for cost-sensitive paths
+- **NEVER** import from `openai` directly — always use `@ai-sdk/openai`
+- **NEVER** parse JSON manually from a text response — let `generateObject` handle it
+- AI generation must be **gated behind the `ai_flashcard_generation` feature** (Clerk Billing) — always check `has({ feature: 'ai_flashcard_generation' })` before calling
+
+## Access Control (Server Action)
+
+```typescript
+import { auth } from '@clerk/nextjs/server';
+
+export async function generateFlashcards(topic: string) {
+  const { userId, has } = await auth();
+  if (!userId) throw new Error('Unauthorized');
+  if (!has({ feature: 'ai_flashcard_generation' })) throw new Error('Pro feature');
+
+  // ... call generateObject here
+}
+```

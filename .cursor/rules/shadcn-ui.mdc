@@ -1,39 +1,98 @@
 ---
+description: Enforces shadcn/ui as the one and only UI library — no custom UI, no raw HTML, no other libraries. Clerk auth must use shadcn Button + modal mode.
 alwaysApply: true
 ---
-# shadcn/ui for All UI Components
+# shadcn/ui — The ONE AND ONLY UI Library
 
-Always use **shadcn/ui** for UI elements in this project. Never create custom UI primitives (buttons, inputs, dialogs, cards, etc.) from scratch when a shadcn/ui component exists.
+**There is zero tolerance for custom UI in this project.** Every visible UI element — without exception — must come from shadcn/ui components installed under `components/ui/`. This rule is absolute and non-negotiable.
 
-## Setup
+## Hard Rules — Never Violate
 
-If shadcn/ui is not yet initialized:
+- **NEVER** create a custom component that replicates any UI primitive (button, input, card, badge, dialog, dropdown, select, etc.)
+- **NEVER** use raw HTML elements (`<button>`, `<input>`, `<select>`, `<textarea>`, `<a>`, `<form>`, etc.) for UI rendering
+- **NEVER** use any UI library other than shadcn/ui — no MUI, Chakra, Radix directly, Headless UI, Tailwind UI, Flowbite, DaisyUI, or anything else
+- **NEVER** write inline styles or custom CSS classes to fake a UI component
+- **NEVER** wrap a raw HTML element and call it a component — that is still a custom UI component and is forbidden
+- **ALWAYS** check `components/ui/` before writing any UI code; if the shadcn component you need is not there, add it via the CLI first
+- This project is in dark mode so make sure there are no dark colored text on dark backgrounds (and vice versa).
 
-```bash
-npx shadcn@latest init
-```
+## Adding Missing shadcn Components
 
-## Adding Components
-
-Install components on demand. Example:
+If a needed component does not exist in `components/ui/`, install it before writing any code:
 
 ```bash
 npx shadcn@latest add button
 npx shadcn@latest add input
+npx shadcn@latest add card
 npx shadcn@latest add dialog
+npx shadcn@latest add badge
+npx shadcn@latest add select
+npx shadcn@latest add textarea
 ```
 
-## Usage
+## Correct Import Pattern
 
-Import from the local `@/components/ui` path that shadcn generates:
+All UI imports must come exclusively from `@/components/ui/`:
 
 ```tsx
-// ✅ GOOD
+// ✅ CORRECT
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 
-// ❌ BAD — don't use raw HTML elements or third-party UI libs
-<button className="...">Click me</button>
+// ❌ WRONG — raw HTML element
+<button className="bg-blue-500 px-4 py-2 rounded">Click me</button>
+
+// ❌ WRONG — custom wrapper component
+const PrimaryButton = ({ children }) => (
+  <div className="btn-primary">{children}</div>
+);
+
+// ❌ WRONG — third-party library
+import { Button } from "@mui/material";
+import { Button } from "@chakra-ui/react";
 ```
 
-Before building any UI, check whether the needed component already exists in `components/ui/`. If it doesn't, add it via the CLI before coding.
+## Clerk Authentication UI — Strict Requirements
+
+Clerk sign-in and sign-up UI is **not exempt** from this rule. All auth-related UI must also use shadcn components.
+
+### Mandatory Rules for Clerk Auth
+
+1. **ALWAYS wrap Clerk auth triggers in a shadcn `<Button>`** — never render `<SignInButton>` or `<SignUpButton>` as standalone elements
+2. **ALWAYS set `mode="modal"`** on both `<SignInButton>` and `<SignUpButton>` — Clerk must launch in a modal overlay, never a redirect to a separate page
+3. **NEVER render `<SignIn>` or `<SignUp>` full-page components** unless a dedicated `/sign-in` or `/sign-up` route is explicitly required by the product spec
+
+```tsx
+// ✅ CORRECT — shadcn Button triggers Clerk modal
+import { SignInButton, SignUpButton } from "@clerk/nextjs";
+import { Button } from "@/components/ui/button";
+
+<SignInButton mode="modal">
+  <Button variant="outline">Sign In</Button>
+</SignInButton>
+
+<SignUpButton mode="modal">
+  <Button>Get Started</Button>
+</SignUpButton>
+
+// ❌ WRONG — Clerk default rendering (no shadcn Button, no modal)
+<SignInButton />
+<SignUpButton />
+
+// ❌ WRONG — raw HTML element as trigger
+<SignInButton mode="modal">
+  <button>Sign In</button>
+</SignInButton>
+
+// ❌ WRONG — full-page Clerk component without a dedicated route
+<SignIn />
+<SignUp />
+
+// ❌ WRONG — missing modal mode (causes full-page redirect)
+<SignInButton>
+  <Button>Sign In</Button>
+</SignInButton>
+```

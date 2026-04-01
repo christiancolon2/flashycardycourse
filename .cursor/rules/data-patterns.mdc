@@ -1,27 +1,41 @@
 ---
 alwaysApply: true
-description: "Data handling patterns for server components, server actions, and Zod validation"
 ---
-
 # Data Handling Patterns
 
 This project follows strict patterns for data operations to ensure type safety, security, and proper Next.js architecture.
 
 ## Data Retrieval Rules
 
-### ✅ ALWAYS use Server Components for data fetching
-- Fetch data directly in server components using async/await
+### ✅ ALWAYS use Server Components to orchestrate data fetching
+- Initial data loading MUST happen in Server Components using async/await
+- Server Components MUST call helper/query functions from `@/db/queries/*`
+- NEVER write Drizzle queries directly inside pages, layouts, or components
 - Never use client-side data fetching (useEffect, etc.) for initial data loads
 - Server components provide better performance and SEO
 
 ```typescript
-// ✅ CORRECT - Server component data fetching
+// ✅ CORRECT - Server component using a db/queries helper
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
+import { getDecksForUser } from "@/db/queries/decks";
+
 export default async function DecksPage() {
   const { userId } = auth();
-  const decks = await db.select()
-    .from(decksTable)
-    .where(eq(decksTable.userId, userId));
+  if (!userId) redirect("/");
+
+  const decks = await getDecksForUser(userId);
   
+  return <DecksList decks={decks} />;
+}
+
+// ❌ INCORRECT - Direct database query in a component
+export default async function DecksPage() {
+  const { userId } = auth();
+  const decks = await db.query.decksTable.findMany({
+    where: eq(decksTable.userId, userId),
+  });
+
   return <DecksList decks={decks} />;
 }
 
@@ -39,19 +53,39 @@ export default function DecksPage() {
 ### ✅ ALWAYS use Server Actions for CUD operations
 - All Create, Update, Delete operations MUST be server actions
 - Use `"use server"` directive at the top of server action files
+- Server actions MUST validate input, handle auth, and then call `@/db/queries/*` helpers
+- NEVER write Drizzle insert/update/delete logic directly inside server actions
 - Server actions provide security and proper data validation
 
 ```typescript
-// ✅ CORRECT - Server action for database mutations
+// ✅ CORRECT - Server action calling a db/queries helper
+"use server";
+
+import { auth } from "@clerk/nextjs/server";
+import { createDeck } from "@/db/queries/decks";
+
+export async function createDeck(data: CreateDeckInput) {
+  const { userId } = auth();
+  if (!userId) throw new Error("Unauthorized");
+
+  const validated = createDeckSchema.parse(data);
+  
+  return await createDeck({
+    ...validated,
+    userId,
+  });
+}
+
+// ❌ INCORRECT - Direct mutation inside a server action
 "use server";
 
 export async function createDeck(data: CreateDeckInput) {
   const { userId } = auth();
   const validated = createDeckSchema.parse(data);
-  
+
   return await db.insert(decksTable).values({
     ...validated,
-    userId
+    userId,
   });
 }
 
@@ -70,6 +104,7 @@ const handleSubmit = async (data) => {
 - Every server action input MUST be validated with Zod
 - Define schemas for all data structures
 - Use TypeScript types derived from Zod schemas
+- Query/helper functions in `db/queries` should accept validated, well-typed data
 
 ```typescript
 // ✅ CORRECT - Zod validation with TypeScript types
@@ -121,9 +156,33 @@ export async function updateCard(formData: FormData) {
 
 All data operations must respect the authentication rules defined in [auth-security.mdc](mdc:.cursor/rules/auth-security.mdc):
 
-- Extract `userId` from Clerk's `auth()` in every server action
+- Extract `userId` from Clerk's `auth()` in every server action and protected server component
+- Pass `userId` into `db/queries` helpers so they can filter by ownership
 - Filter all queries by `userId` to ensure data isolation
 - Validate user permissions before any database operation
+
+## Query Layer Rules
+
+### ✅ ALWAYS centralize database access in `db/queries`
+- All Drizzle reads and writes MUST live in `src/db/queries/`
+- Components, pages, layouts, server actions, route handlers, and client components must never contain inline Drizzle queries
+- Import query helpers from `@/db/queries/*` instead of importing `db` directly in app-layer files
+- Keep query helpers focused on database access and data shaping
+- Keep auth/session checks in the calling server component or server action unless a query helper is explicitly designed to enforce auth
+
+```typescript
+// ✅ CORRECT - Query helper owns the Drizzle logic
+import { db } from "@/db";
+import { decksTable } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+export async function getDecksForUser(userId: string) {
+  return db.query.decksTable.findMany({
+    where: eq(decksTable.userId, userId),
+    with: { cards: true },
+  });
+}
+```
 
 ## Examples
 
@@ -132,9 +191,8 @@ All data operations must respect the authentication rules defined in [auth-secur
 "use server";
 
 import { z } from 'zod';
-import { auth } from '@clerk/nextjs';
-import { db } from '@/db';
-import { decksTable } from '@/db/schema';
+import { auth } from '@clerk/nextjs/server';
+import { insertDeck } from '@/db/queries/decks';
 
 const createDeckSchema = z.object({
   name: z.string().min(1).max(100),
@@ -149,28 +207,24 @@ export async function createDeck(data: CreateDeckInput) {
   
   const validated = createDeckSchema.parse(data);
   
-  return await db.insert(decksTable).values({
+  return await insertDeck({
     ...validated,
-    userId
+    userId,
   });
 }
 ```
 
 ### Complete Server Component Pattern  
 ```typescript
-import { auth } from '@clerk/nextjs';
-import { db } from '@/db';
-import { decksTable } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { auth } from '@clerk/nextjs/server';
+import { redirect } from 'next/navigation';
+import { getDecksForUser } from '@/db/queries/decks';
 
 export default async function DecksPage() {
   const { userId } = auth();
-  if (!userId) redirect('/sign-in');
+  if (!userId) redirect('/');
   
-  const decks = await db.query.decksTable.findMany({
-    where: eq(decksTable.userId, userId),
-    with: { cards: true }
-  });
+  const decks = await getDecksForUser(userId);
   
   return <DecksGrid decks={decks} />;
 }
